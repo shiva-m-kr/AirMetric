@@ -1,0 +1,127 @@
+/*
+  IoT-Based Air Pollution Monitoring System
+  -----------------------------------------
+  This code measures real-time particulate matter (PM) concentration using dust sensors
+  and shows air quality levels on an LCD display.
+  LEDs indicate the quality of air with different colors.
+
+  Code modified by Shiva
+*/
+
+#include <LiquidCrystal.h>  
+LiquidCrystal lcd(8, 9, 4, 5, 6, 7); // LCD pin connections
+
+// Sensor pins
+const int sensorPin1 = 2;
+const int sensorPin2 = 3;
+
+// Timing variables
+unsigned long startTime;
+const unsigned long sampleDuration = 3000; // sample time = 3 seconds
+unsigned long pulseCount1 = 0;
+unsigned long pulseCount2 = 0;
+
+// Calculated values
+float ratioA = 0.0, ratioB = 0.0;
+float pmValue1 = 0.0, pmValue2 = 0.0;
+
+// LED indicators
+const int whiteLED  = A1;
+const int greenLED  = A2;
+const int yellowLED = A3;
+const int redLED    = A4;
+const int blueLED   = A5;
+
+void setup() {
+  Serial.begin(9600);
+  
+  pinMode(sensorPin1, INPUT);
+  pinMode(sensorPin2, INPUT);
+
+  pinMode(whiteLED, OUTPUT);
+  pinMode(greenLED, OUTPUT);
+  pinMode(yellowLED, OUTPUT);
+  pinMode(redLED, OUTPUT);
+  pinMode(blueLED, OUTPUT);
+
+  lcd.begin(16, 2);
+  lcd.print("Air Monitor Init");
+  delay(1500);
+  lcd.clear();
+  
+  startTime = millis();
+}
+
+void loop() {
+  unsigned long pulse1 = pulseIn(sensorPin1, LOW);
+  unsigned long pulse2 = pulseIn(sensorPin2, LOW);
+
+  pulseCount1 += pulse1;
+  pulseCount2 += pulse2;
+
+  // After sample duration, calculate air quality
+  if ((millis() - startTime) > sampleDuration) {
+    ratioA = pulseCount1 / (sampleDuration * 10.0);
+    pmValue1 = 1.1 * pow(ratioA, 3) - 3.8 * pow(ratioA, 2) + 520 * ratioA + 0.62;
+
+    ratioB = pulseCount2 / (sampleDuration * 10.0);
+    pmValue2 = 1.1 * pow(ratioB, 3) - 3.8 * pow(ratioB, 2) + 520 * ratioB + 0.62;
+
+    // Display PM10 value
+    lcd.setCursor(0, 0);
+    lcd.print("PM10: ");
+    lcd.setCursor(6, 0);
+    lcd.print(pmValue1, 2);
+
+    // Serial monitor output
+    Serial.print("PM1: ");
+    Serial.print(pmValue1);
+    Serial.print(" | PM2: ");
+    Serial.println(pmValue2);
+
+    // Clear second row
+    lcd.setCursor(0, 1);
+    lcd.print("                ");
+
+    // Air quality indication using LEDs and LCD messages
+    if (pmValue1 <= 1000) {
+      lcd.setCursor(4, 1);
+      lcd.print("CLEAN");
+      setLEDs(HIGH, LOW, LOW, LOW, LOW);
+    } 
+    else if (pmValue1 <= 10000) {
+      lcd.setCursor(5, 1);
+      lcd.print("GOOD");
+      setLEDs(LOW, HIGH, LOW, LOW, LOW);
+    } 
+    else if (pmValue1 <= 20000) {
+      lcd.setCursor(2, 1);
+      lcd.print("ACCEPTABLE");
+      setLEDs(LOW, LOW, HIGH, LOW, LOW);
+    } 
+    else if (pmValue1 <= 50000) {
+      lcd.setCursor(5, 1);
+      lcd.print("HEAVY");
+      setLEDs(LOW, LOW, LOW, HIGH, LOW);
+    } 
+    else {
+      lcd.setCursor(4, 1);
+      lcd.print("HAZARD");
+      setLEDs(LOW, LOW, LOW, LOW, HIGH);
+    }
+
+    // Reset values for next reading
+    pulseCount1 = 0;
+    pulseCount2 = 0;
+    startTime = millis();
+  }
+}
+
+// Function to simplify LED control
+void setLEDs(int w, int g, int y, int r, int b) {
+  digitalWrite(whiteLED,  w);
+  digitalWrite(greenLED,  g);
+  digitalWrite(yellowLED, y);
+  digitalWrite(redLED,    r);
+  digitalWrite(blueLED,   b);
+}
